@@ -80,31 +80,45 @@ const parseResult = (text: string): { title: string; sections: { heading: string
   let title = '';
   const sections: { heading: string; content: string }[] = [];
   let currentSection: { heading: string; content: string[] } | null = null;
+  let skipCurrentSection = false;
   
-  const wantedSections = [
-    'executive summary', 'exec summary', 'summary',
-    'sentiment', 'sentiment analysis',
-    'drivers', 'key drivers', 'engagement drivers',
-    'ranked articles', 'articles', 'top articles', 'article rankings'
-  ];
-  
+  // Sections to definitely skip
   const skipSections = [
-    'research task summary', 'task summary', 'methodology'
+    'research task summary',
+    'task summary', 
+    'methodology',
+    'critical guardrails',
+    'information verification',
+    'final report'
   ];
+
+  // Clean up section names for display
+  const cleanSectionName = (name: string): string => {
+    // Remove author name prefixes like "JOE BROGAN'S"
+    let cleaned = name.replace(/^[A-Z\s]+'S\s+/i, '');
+    // Remove "ON [TOPIC]" suffixes
+    cleaned = cleaned.replace(/\s+ON\s+.+$/i, '');
+    return toTitleCase(cleaned);
+  };
 
   for (const line of lines) {
     const trimmedLine = line.trim();
     
-    if (!title && (trimmedLine.startsWith('# ') || (trimmedLine === trimmedLine.toUpperCase() && trimmedLine.length > 10))) {
-      title = toTitleCase(trimmedLine.replace(/^#+\s*/, ''));
+    // Skip empty lines at the start
+    if (!trimmedLine && sections.length === 0 && !currentSection) {
       continue;
     }
     
-    const isHeader = trimmedLine.startsWith('##') || 
-                     trimmedLine.startsWith('**') ||
-                     (trimmedLine === trimmedLine.toUpperCase() && trimmedLine.length > 5 && trimmedLine.length < 100);
+    // Check for section headers: **HEADER** or ## HEADER or ALL CAPS lines
+    const isBoldHeader = trimmedLine.startsWith('**') && trimmedLine.endsWith('**');
+    const isMarkdownHeader = trimmedLine.startsWith('##');
+    const isAllCapsHeader = trimmedLine === trimmedLine.toUpperCase() && 
+                            trimmedLine.length > 5 && 
+                            trimmedLine.length < 100 &&
+                            !trimmedLine.startsWith('*') &&
+                            !trimmedLine.startsWith('-');
     
-    if (isHeader) {
+    if (isBoldHeader || isMarkdownHeader || isAllCapsHeader) {
       const headerText = trimmedLine
         .replace(/^#+\s*/, '')
         .replace(/^\*\*/, '')
@@ -113,46 +127,55 @@ const parseResult = (text: string): { title: string; sections: { heading: string
       
       const headerLower = headerText.toLowerCase();
       
+      // Check if this section should be skipped
       if (skipSections.some(skip => headerLower.includes(skip))) {
-        currentSection = null;
-        continue;
-      }
-      
-      const isWanted = wantedSections.some(wanted => headerLower.includes(wanted));
-      
-      if (isWanted || headerLower.includes('article') || headerLower.includes('summary') || headerLower.includes('sentiment') || headerLower.includes('driver')) {
-        if (currentSection && currentSection.content.length > 0) {
+        // Save previous section before skipping
+        if (currentSection && currentSection.content.length > 0 && !skipCurrentSection) {
           sections.push({
             heading: currentSection.heading,
             content: currentSection.content.join('\n').trim()
           });
         }
-        
-        currentSection = {
-          heading: toTitleCase(headerText),
-          content: []
-        };
+        currentSection = null;
+        skipCurrentSection = true;
+        continue;
       }
+      
+      // Save previous section
+      if (currentSection && currentSection.content.length > 0 && !skipCurrentSection) {
+        sections.push({
+          heading: currentSection.heading,
+          content: currentSection.content.join('\n').trim()
+        });
+      }
+      
+      // Start new section
+      skipCurrentSection = false;
+      currentSection = {
+        heading: cleanSectionName(headerText),
+        content: []
+      };
       continue;
     }
     
-    if (currentSection && trimmedLine) {
-      currentSection.content.push(line);
-    } else if (!currentSection && trimmedLine && sections.length === 0 && title) {
-      if (!currentSection) {
-        currentSection = { heading: 'Executive Summary', content: [] };
+    // Add content to current section (if not skipping)
+    if (currentSection && !skipCurrentSection) {
+      // Handle bullet points and regular text
+      if (trimmedLine || currentSection.content.length > 0) {
+        currentSection.content.push(line);
       }
-      currentSection.content.push(line);
     }
   }
   
-  if (currentSection && currentSection.content.length > 0) {
+  // Don't forget the last section
+  if (currentSection && currentSection.content.length > 0 && !skipCurrentSection) {
     sections.push({
       heading: currentSection.heading,
       content: currentSection.content.join('\n').trim()
     });
   }
   
+  // If no sections were found, just show the whole thing
   if (sections.length === 0 && text.trim()) {
     sections.push({
       heading: 'Results',
