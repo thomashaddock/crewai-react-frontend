@@ -11,35 +11,62 @@ interface ResultsViewProps {
   startTime: number | null;
 }
 
-// URL regex pattern to detect links
-const URL_REGEX = /(https?:\/\/[^\s<>"{}|\\^`[\]]+)/g;
+// Clean trailing punctuation from URLs
+const cleanUrl = (url: string): string => {
+  // Remove trailing punctuation that's not part of the URL
+  return url.replace(/[)}\].,;:!?'"]+$/, '');
+};
 
 // Function to render text with clickable links
 const renderTextWithLinks = (text: string): React.ReactNode[] => {
-  const parts = text.split(URL_REGEX);
-  
-  return parts.map((part, index) => {
-    if (URL_REGEX.test(part)) {
-      URL_REGEX.lastIndex = 0;
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            color: '#5EEAD4',
-            textDecoration: 'underline',
-            fontWeight: 500,
-            wordBreak: 'break-all',
-          }}
-        >
-          {part}
-        </a>
-      );
+  // Match URLs
+  const urlPattern = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
+  const result: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = urlPattern.exec(text)) !== null) {
+    // Add text before the URL
+    if (match.index > lastIndex) {
+      result.push(<span key={`text-${lastIndex}`}>{text.slice(lastIndex, match.index)}</span>);
     }
-    return <span key={index}>{part}</span>;
-  });
+
+    // Clean and add the URL as a link
+    const rawUrl = match[0];
+    const cleanedUrl = cleanUrl(rawUrl);
+    const trailingChars = rawUrl.slice(cleanedUrl.length);
+
+    result.push(
+      <a
+        key={`link-${match.index}`}
+        href={cleanedUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{
+          color: '#5EEAD4',
+          textDecoration: 'underline',
+          fontWeight: 500,
+          wordBreak: 'break-all',
+        }}
+      >
+        {cleanedUrl}
+      </a>
+    );
+
+    // Add back trailing punctuation as plain text
+    if (trailingChars) {
+      result.push(<span key={`trail-${match.index}`}>{trailingChars}</span>);
+    }
+
+    lastIndex = match.index + rawUrl.length;
+  }
+
+  // Add remaining text
+  if (lastIndex < text.length) {
+    result.push(<span key={`text-end`}>{text.slice(lastIndex)}</span>);
+  }
+
+  return result.length > 0 ? result : [<span key="empty">{text}</span>];
 };
 
 // Convert ALL CAPS or markdown headers to Title Case
