@@ -1,6 +1,6 @@
-// ResultsView - Dark mode with formatted sections and clickable links
-import React, { useEffect, useRef, useState } from 'react';
-import { Box, Typography, CircularProgress, Paper, IconButton, Divider } from '@mui/material';
+// ResultsView - Inline results (no internal scroll - parent handles scrolling)
+import React, { useEffect, useState } from 'react';
+import { Box, Typography, CircularProgress, Paper, IconButton } from '@mui/material';
 import { ContentCopy, CheckCircle, Error as ErrorIcon, HourglassEmpty } from '@mui/icons-material';
 import type { ExecutionStatus } from '../types';
 
@@ -13,25 +13,21 @@ interface ResultsViewProps {
 
 // Clean trailing punctuation from URLs
 const cleanUrl = (url: string): string => {
-  // Remove trailing punctuation that's not part of the URL
   return url.replace(/[)}\].,;:!?'"]+$/, '');
 };
 
 // Function to render text with clickable links
 const renderTextWithLinks = (text: string): React.ReactNode[] => {
-  // Match URLs
   const urlPattern = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
   const result: React.ReactNode[] = [];
   let lastIndex = 0;
   let match;
 
   while ((match = urlPattern.exec(text)) !== null) {
-    // Add text before the URL
     if (match.index > lastIndex) {
       result.push(<span key={`text-${lastIndex}`}>{text.slice(lastIndex, match.index)}</span>);
     }
 
-    // Clean and add the URL as a link
     const rawUrl = match[0];
     const cleanedUrl = cleanUrl(rawUrl);
     const trailingChars = rawUrl.slice(cleanedUrl.length);
@@ -53,7 +49,6 @@ const renderTextWithLinks = (text: string): React.ReactNode[] => {
       </a>
     );
 
-    // Add back trailing punctuation as plain text
     if (trailingChars) {
       result.push(<span key={`trail-${match.index}`}>{trailingChars}</span>);
     }
@@ -61,7 +56,6 @@ const renderTextWithLinks = (text: string): React.ReactNode[] => {
     lastIndex = match.index + rawUrl.length;
   }
 
-  // Add remaining text
   if (lastIndex < text.length) {
     result.push(<span key={`text-end`}>{text.slice(lastIndex)}</span>);
   }
@@ -87,7 +81,6 @@ const parseResult = (text: string): { title: string; sections: { heading: string
   const sections: { heading: string; content: string }[] = [];
   let currentSection: { heading: string; content: string[] } | null = null;
   
-  // Sections we want to display
   const wantedSections = [
     'executive summary', 'exec summary', 'summary',
     'sentiment', 'sentiment analysis',
@@ -95,7 +88,6 @@ const parseResult = (text: string): { title: string; sections: { heading: string
     'ranked articles', 'articles', 'top articles', 'article rankings'
   ];
   
-  // Sections to skip
   const skipSections = [
     'research task summary', 'task summary', 'methodology'
   ];
@@ -103,13 +95,11 @@ const parseResult = (text: string): { title: string; sections: { heading: string
   for (const line of lines) {
     const trimmedLine = line.trim();
     
-    // Check for main title (# TITLE or all caps first line)
     if (!title && (trimmedLine.startsWith('# ') || (trimmedLine === trimmedLine.toUpperCase() && trimmedLine.length > 10))) {
       title = toTitleCase(trimmedLine.replace(/^#+\s*/, ''));
       continue;
     }
     
-    // Check for section headers (## or ### or ALL CAPS lines)
     const isHeader = trimmedLine.startsWith('##') || 
                      trimmedLine.startsWith('**') ||
                      (trimmedLine === trimmedLine.toUpperCase() && trimmedLine.length > 5 && trimmedLine.length < 100);
@@ -123,17 +113,14 @@ const parseResult = (text: string): { title: string; sections: { heading: string
       
       const headerLower = headerText.toLowerCase();
       
-      // Check if this is a section to skip
       if (skipSections.some(skip => headerLower.includes(skip))) {
         currentSection = null;
         continue;
       }
       
-      // Check if this is a wanted section
       const isWanted = wantedSections.some(wanted => headerLower.includes(wanted));
       
       if (isWanted || headerLower.includes('article') || headerLower.includes('summary') || headerLower.includes('sentiment') || headerLower.includes('driver')) {
-        // Save previous section
         if (currentSection && currentSection.content.length > 0) {
           sections.push({
             heading: currentSection.heading,
@@ -149,11 +136,9 @@ const parseResult = (text: string): { title: string; sections: { heading: string
       continue;
     }
     
-    // Add content to current section
     if (currentSection && trimmedLine) {
       currentSection.content.push(line);
     } else if (!currentSection && trimmedLine && sections.length === 0 && title) {
-      // Content before any section - add to executive summary
       if (!currentSection) {
         currentSection = { heading: 'Executive Summary', content: [] };
       }
@@ -161,7 +146,6 @@ const parseResult = (text: string): { title: string; sections: { heading: string
     }
   }
   
-  // Don't forget the last section
   if (currentSection && currentSection.content.length > 0) {
     sections.push({
       heading: currentSection.heading,
@@ -169,7 +153,6 @@ const parseResult = (text: string): { title: string; sections: { heading: string
     });
   }
   
-  // If no sections were found, just show the whole thing as content
   if (sections.length === 0 && text.trim()) {
     sections.push({
       heading: 'Results',
@@ -181,7 +164,6 @@ const parseResult = (text: string): { title: string; sections: { heading: string
 };
 
 const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startTime }) => {
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [copied, setCopied] = useState(false);
 
@@ -196,13 +178,6 @@ const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startT
       setElapsedSeconds(0);
     }
   }, [status, startTime]);
-
-  // Scroll to top when new results arrive
-  useEffect(() => {
-    if (scrollRef.current && result) {
-      scrollRef.current.scrollTop = 0;
-    }
-  }, [result]);
 
   const copyToClipboard = () => {
     const text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
@@ -219,23 +194,15 @@ const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startT
     return JSON.stringify(content, null, 2);
   };
 
-  // Idle state
+  // Idle state - shouldn't show when query is active
   if (status === 'idle') {
-    return (
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center' }}>
-        <Box sx={{ width: 80, height: 80, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #1E293B 0%, #334155 100%)', mb: 3 }}>
-          <HourglassEmpty sx={{ fontSize: 40, color: '#64748B' }} />
-        </Box>
-        <Typography variant="h3" sx={{ color: '#94A3B8', mb: 1 }}>Ready</Typography>
-        <Typography variant="body2" sx={{ color: '#64748B' }}>Enter a query above to get started</Typography>
-      </Box>
-    );
+    return null;
   }
 
   // Running state
   if (status === 'running') {
     return (
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center', minHeight: 200 }}>
         <Box sx={{ width: 80, height: 80, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #134E4A 0%, #0D9488 100%)', mb: 3, animation: 'pulse 2s ease-in-out infinite', '@keyframes pulse': { '0%, 100%': { opacity: 1, transform: 'scale(1)' }, '50%': { opacity: 0.7, transform: 'scale(1.05)' } } }}>
           <CircularProgress size={40} sx={{ color: 'white' }} />
         </Box>
@@ -249,7 +216,7 @@ const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startT
   // Failed state
   if (status === 'failed') {
     return (
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', p: 4, textAlign: 'center', minHeight: 200 }}>
         <Box sx={{ width: 80, height: 80, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #7F1D1D 0%, #DC2626 100%)', mb: 3 }}>
           <ErrorIcon sx={{ fontSize: 40, color: 'white' }} />
         </Box>
@@ -261,12 +228,12 @@ const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startT
     );
   }
 
-  // Completed state - formatted sections
+  // Completed state - formatted sections (no internal scroll)
   const formattedResult = formatResult(result);
   const { title, sections } = parseResult(formattedResult);
 
   return (
-    <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <Box>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', p: 2, borderBottom: '1px solid rgba(51, 65, 85, 0.5)' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -278,18 +245,8 @@ const ResultsView: React.FC<ResultsViewProps> = ({ status, result, error, startT
         </IconButton>
       </Box>
 
-      {/* Scrollable formatted results */}
-      <Box
-        ref={scrollRef}
-        sx={{
-          flex: 1,
-          overflow: 'auto',
-          p: 3,
-          '&::-webkit-scrollbar': { width: '8px' },
-          '&::-webkit-scrollbar-track': { background: '#1E293B' },
-          '&::-webkit-scrollbar-thumb': { background: '#475569', borderRadius: '4px' },
-        }}
-      >
+      {/* Results content - no internal scroll */}
+      <Box sx={{ p: 3 }}>
         {/* Main Title */}
         {title && (
           <Typography

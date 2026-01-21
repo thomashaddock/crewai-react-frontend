@@ -1,9 +1,10 @@
-// Brogan Automator - Mobile-First App
-import React, { useEffect } from 'react';
+// Joey Clanker - Mobile-First App
+import React, { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
-import { Box, Typography } from '@mui/material';
+import { Box, Typography, Paper, IconButton } from '@mui/material';
+import { Edit } from '@mui/icons-material';
 import { AppContextProvider, useAppContext } from './contexts/AppContext';
 import { useExecution } from './hooks/useExecution';
 import { validateConfig, config } from './utils/config';
@@ -17,7 +18,7 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: false,
       retry: 1,
-      staleTime: 5 * 60 * 1000, // 5 minutes
+      staleTime: 5 * 60 * 1000,
     },
   },
 });
@@ -34,18 +35,15 @@ const MainContent: React.FC = () => {
   } = useAppContext();
 
   const { kickoffCrewAsync, isKickingOff } = useExecution();
+  const [submittedQuery, setSubmittedQuery] = useState<string | null>(null);
 
   useEffect(() => {
-    // Validate configuration on mount
-    const isValid = validateConfig();
-    if (!isValid) {
-      console.warn('Please configure your environment variables in the .env file');
-    }
+    validateConfig();
   }, []);
 
   const handleSubmit = async (query: string) => {
     try {
-      // Reset any previous execution
+      setSubmittedQuery(query);
       resetExecution();
 
       const result = await kickoffCrewAsync({
@@ -66,14 +64,20 @@ const MainContent: React.FC = () => {
     }
   };
 
+  const handleNewQuery = () => {
+    setSubmittedQuery(null);
+    resetExecution();
+  };
+
+  const isQueryActive = submittedQuery !== null;
+
   return (
     <Box
       sx={{
-        height: '100dvh', // Use dynamic viewport height for mobile
+        minHeight: '100dvh',
         display: 'flex',
         flexDirection: 'column',
         bgcolor: 'background.default',
-        overflow: 'hidden',
       }}
     >
       {/* Compact Header */}
@@ -83,7 +87,10 @@ const MainContent: React.FC = () => {
           py: 1.5,
           borderBottom: '1px solid',
           borderColor: 'rgba(51, 65, 85, 0.5)',
-          flexShrink: 0,
+          position: 'sticky',
+          top: 0,
+          bgcolor: 'background.default',
+          zIndex: 10,
         }}
       >
         <Typography
@@ -99,41 +106,86 @@ const MainContent: React.FC = () => {
         </Typography>
       </Box>
 
-      {/* Query Input Section */}
-      <Box
-        sx={{
-          p: 2,
-          flexShrink: 0,
-        }}
-      >
-        <QueryInput
-          onSubmit={handleSubmit}
-          isLoading={isKickingOff || executionStatus === 'running'}
-          disabled={executionStatus === 'running'}
-        />
-      </Box>
-
-      {/* Results Section - fills remaining space */}
+      {/* Main scrollable content */}
       <Box
         sx={{
           flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          mx: 2,
-          mb: 2,
-          bgcolor: 'background.paper',
-          borderRadius: 3,
-          border: '1px solid',
-          borderColor: 'rgba(51, 65, 85, 0.5)',
+          overflow: 'auto',
+          p: 2,
         }}
       >
-        <ResultsView
-          status={executionStatus}
-          result={executionResult}
-          error={executionError}
-          startTime={executionStartTime}
-        />
+        {/* Query Section - Full form or collapsed */}
+        {!isQueryActive ? (
+          // Full query input form
+          <QueryInput
+            onSubmit={handleSubmit}
+            isLoading={isKickingOff || executionStatus === 'running'}
+            disabled={executionStatus === 'running'}
+          />
+        ) : (
+          // Collapsed query display
+          <Paper
+            elevation={0}
+            sx={{
+              p: 2,
+              mb: 2,
+              bgcolor: 'background.paper',
+              borderRadius: 3,
+              border: '1px solid',
+              borderColor: 'rgba(51, 65, 85, 0.5)',
+              display: 'flex',
+              alignItems: 'flex-start',
+              justifyContent: 'space-between',
+              gap: 2,
+            }}
+          >
+            <Box sx={{ flex: 1 }}>
+              <Typography
+                variant="caption"
+                sx={{ color: 'text.secondary', display: 'block', mb: 0.5 }}
+              >
+                Your Query
+              </Typography>
+              <Typography
+                variant="body1"
+                sx={{ color: 'text.primary', lineHeight: 1.5 }}
+              >
+                {submittedQuery}
+              </Typography>
+            </Box>
+            <IconButton
+              onClick={handleNewQuery}
+              size="small"
+              sx={{
+                color: '#5EEAD4',
+                '&:hover': { bgcolor: 'rgba(94, 234, 212, 0.1)' },
+              }}
+              title="New query"
+            >
+              <Edit fontSize="small" />
+            </IconButton>
+          </Paper>
+        )}
+
+        {/* Results Section - flows naturally in scroll */}
+        {isQueryActive && (
+          <Box
+            sx={{
+              bgcolor: 'background.paper',
+              borderRadius: 3,
+              border: '1px solid',
+              borderColor: 'rgba(51, 65, 85, 0.5)',
+              overflow: 'hidden',
+            }}
+          >
+            <ResultsView
+              status={executionStatus}
+              result={executionResult}
+              error={executionError}
+              startTime={executionStartTime}
+            />
+          </Box>
+        )}
       </Box>
     </Box>
   );
