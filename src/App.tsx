@@ -95,7 +95,7 @@ const MainContent: React.FC = () => {
             letterSpacing: '-0.02em',
           }}
         >
-          Brogan Automator
+          Joey Clanker
         </Typography>
       </Box>
 
