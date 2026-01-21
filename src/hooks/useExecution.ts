@@ -1,54 +1,44 @@
 // Custom hook for managing crew execution lifecycle
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { crewAIService } from '../services/crewai-api';
+import { useMutation } from '@tanstack/react-query';
+import { apiService } from '../services/api';
+import type { KickoffResponse } from '../types';
 
 /**
  * Hook to manage crew execution
+ * Simplified - no input schema fetching, just kickoff and status
  */
-export const useCrewExecution = () => {
-  // Fetch crew inputs schema
-  const {
-    data: inputsSchema,
-    isLoading: isLoadingInputs,
-    error: inputsError,
-    refetch: refetchInputs,
-  } = useQuery({
-    queryKey: ['crewInputs'],
-    queryFn: () => crewAIService.getInputs(),
-    retry: 1,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-
+export const useExecution = () => {
   // Kickoff crew mutation
   const kickoffMutation = useMutation({
-    mutationFn: ({ inputs, taskWebhookUrl, crewWebhookUrl }) => 
-      crewAIService.kickoffCrew(inputs, taskWebhookUrl, crewWebhookUrl),
-    onSuccess: (data) => {
+    mutationFn: ({ 
+      inputs, 
+      taskWebhookUrl, 
+      crewWebhookUrl 
+    }: { 
+      inputs: { anime_or_manga_query: string }; 
+      taskWebhookUrl?: string | null; 
+      crewWebhookUrl?: string | null;
+    }) => apiService.kickoffCrew(inputs, taskWebhookUrl, crewWebhookUrl),
+    onSuccess: (data: KickoffResponse) => {
       console.log('Crew kickoff successful:', data);
     },
-    onError: (error) => {
+    onError: (error: Error) => {
       console.error('Crew kickoff failed:', error);
     },
   });
 
   // Get status mutation (for one-time status check)
   const statusMutation = useMutation({
-    mutationFn: (kickoffId) => crewAIService.getKickoffStatus(kickoffId),
+    mutationFn: (kickoffId: string) => apiService.getKickoffStatus(kickoffId),
   });
 
   // Resume crew mutation
   const resumeMutation = useMutation({
-    mutationFn: ({ kickoffId, inputs }) =>
-      crewAIService.resumeCrew(kickoffId, inputs),
+    mutationFn: ({ kickoffId, inputs }: { kickoffId: string; inputs: { anime_or_manga_query: string } }) =>
+      apiService.resumeCrew(kickoffId, inputs),
   });
 
   return {
-    // Inputs schema
-    inputsSchema,
-    isLoadingInputs,
-    inputsError,
-    refetchInputs,
-
     // Kickoff
     kickoffCrew: kickoffMutation.mutate,
     kickoffCrewAsync: kickoffMutation.mutateAsync,
@@ -71,4 +61,3 @@ export const useCrewExecution = () => {
     resumeData: resumeMutation.data,
   };
 };
-

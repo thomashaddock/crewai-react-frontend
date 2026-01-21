@@ -2,16 +2,16 @@
 
 export const config = {
   crewAI: {
-    baseUrl: import.meta.env.VITE_CREWAI_BASE_URL,
-    bearerToken: import.meta.env.VITE_CREWAI_BEARER_TOKEN,
-    taskWebhookUrl: import.meta.env.VITE_CREWAI_TASK_WEBHOOK_URL || null,
-    crewWebhookUrl: import.meta.env.VITE_CREWAI_CREW_WEBHOOK_URL || null,
+    baseUrl: import.meta.env.VITE_CREWAI_BASE_URL as string,
+    bearerToken: import.meta.env.VITE_CREWAI_BEARER_TOKEN as string,
+    taskWebhookUrl: (import.meta.env.VITE_CREWAI_TASK_WEBHOOK_URL as string) || null,
+    crewWebhookUrl: (import.meta.env.VITE_CREWAI_CREW_WEBHOOK_URL as string) || null,
   },
 };
 
 // Validate required environment variables
-export const validateConfig = () => {
-  const missingVars = [];
+export const validateConfig = (): boolean => {
+  const missingVars: string[] = [];
 
   if (!config.crewAI.baseUrl) {
     missingVars.push('VITE_CREWAI_BASE_URL');
@@ -29,4 +29,3 @@ export const validateConfig = () => {
 
   return missingVars.length === 0;
 };
-
